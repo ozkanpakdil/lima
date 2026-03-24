@@ -121,9 +121,27 @@ type QEMUOpts struct {
 }
 
 type VZOpts struct {
-	Rosetta         Rosetta     `yaml:"rosetta,omitempty" json:"rosetta,omitempty"`
-	DiskImageFormat *image.Type `yaml:"diskImageFormat,omitempty" json:"diskImageFormat,omitempty" jsonschema:"nullable"`
+	Rosetta         Rosetta                      `yaml:"rosetta,omitempty" json:"rosetta,omitempty"`
+	DiskImageFormat *image.Type                  `yaml:"diskImageFormat,omitempty" json:"diskImageFormat,omitempty" jsonschema:"nullable"`
+	CachingMode     *DiskImageCachingMode        `yaml:"cachingMode,omitempty" json:"cachingMode,omitempty" jsonschema:"nullable"`
+	SyncMode        *DiskImageSynchronizationMode `yaml:"syncMode,omitempty" json:"syncMode,omitempty" jsonschema:"nullable"`
 }
+
+type DiskImageCachingMode = string
+
+const (
+	DiskImageCachingModeAutomatic DiskImageCachingMode = "automatic"
+	DiskImageCachingModeUncached  DiskImageCachingMode = "uncached"
+	DiskImageCachingModeCached    DiskImageCachingMode = "cached"
+)
+
+type DiskImageSynchronizationMode = string
+
+const (
+	DiskImageSynchronizationModeFull  DiskImageSynchronizationMode = "full"
+	DiskImageSynchronizationModeFsync DiskImageSynchronizationMode = "fsync"
+	DiskImageSynchronizationModeNone  DiskImageSynchronizationMode = "none"
+)
 
 type Rosetta struct {
 	Enabled *bool `yaml:"enabled,omitempty" json:"enabled,omitempty" jsonschema:"nullable"`

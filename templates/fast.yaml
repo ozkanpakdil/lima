@@ -1,0 +1,32 @@
+# This template is optimized for high-performance file IO on macOS.
+# It uses the Apple Virtualization.framework (vz), virtio-fs, and Rosetta 2.
+#
+# This template requires macOS 13.5 or later.
+#
+# To use this template:
+# $ limactl create --name=fast templates/fast.yaml
+# $ limactl start fast
+
+vmType: "vz"
+mountType: "virtiofs"
+
+mounts:
+  - location: "~"
+    writable: true
+    virtiofs:
+      queueSize: 1024
+
+vmOpts:
+  vz:
+    rosetta:
+      enabled: true
+      binfmt: true
+    # syncMode: none is the most aggressive IO optimization.
+    # It provides maximum performance by not synchronizing data with the permanent storage.
+    # WARNING: This does not guarantee data integrity in case of a crash or power loss.
+    syncMode: "none"
+    # cachingMode: cached is used to optimize disk IO performance.
+    cachingMode: "cached"
+
+base:
+  - template: "ubuntu"

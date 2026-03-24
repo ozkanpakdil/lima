@@ -51,6 +51,13 @@ export KUBECONFIG=$(limactl list k8s --format 'unix://{{.Dir}}/copied-from-guest
 kubectl apply -f ...
 ```
 
+To run with high-performance file IO (macOS only):
+```bash
+limactl start template:fast
+```
+This template uses `vmType: vz`, `mountType: virtiofs`, and Rosetta 2 for Apple Silicon to achieve performance similar to OrbStack.
+Requires macOS 13.5 or later.
+
 See <https://lima-vm.io/docs/> for the further information.
 
 ## Contributing

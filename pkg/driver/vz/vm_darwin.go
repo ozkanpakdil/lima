@@ -271,7 +271,13 @@ func createVMForMacInstaller(_ context.Context, inst *limatype.Instance) (*vz.Vi
 
 	// Only attach the primary disk here. cidata.iso is not existent at this point.
 	disk := filepath.Join(inst.Dir, filenames.Disk)
-	diffDiskAttachment, err := vz.NewDiskImageStorageDeviceAttachmentWithCacheAndSync(disk, false, diskImageCachingMode, vz.DiskImageSynchronizationModeFsync)
+	var vzOpts limatype.VZOpts
+	if err := limayaml.Convert(inst.Config.VMOpts[limatype.VZ], &vzOpts, "vmOpts.vz"); err != nil {
+		logrus.WithError(err).Warnf("Couldn't convert %q", inst.Config.VMOpts[limatype.VZ])
+	}
+	cachingMode := getDiskCachingMode(vzOpts)
+	syncMode := getDiskSyncMode(vzOpts)
+	diffDiskAttachment, err := vz.NewDiskImageStorageDeviceAttachmentWithCacheAndSync(disk, false, cachingMode, syncMode)
 	if err != nil {
 		return nil, err
 	}
@@ -544,7 +550,42 @@ func validateDiskFormat(diskPath string) error {
 	return nil
 }
 
+func getDiskCachingMode(vzOpts limatype.VZOpts) vz.DiskImageCachingMode {
+	if vzOpts.CachingMode != nil {
+		switch *vzOpts.CachingMode {
+		case limatype.DiskImageCachingModeAutomatic:
+			return vz.DiskImageCachingModeAutomatic
+		case limatype.DiskImageCachingModeUncached:
+			return vz.DiskImageCachingModeUncached
+		case limatype.DiskImageCachingModeCached:
+			return vz.DiskImageCachingModeCached
+		}
+	}
+	return diskImageCachingMode
+}
+
+func getDiskSyncMode(vzOpts limatype.VZOpts) vz.DiskImageSynchronizationMode {
+	if vzOpts.SyncMode != nil {
+		switch *vzOpts.SyncMode {
+		case limatype.DiskImageSynchronizationModeFull:
+			return vz.DiskImageSynchronizationModeFull
+		case limatype.DiskImageSynchronizationModeFsync:
+			return vz.DiskImageSynchronizationModeFsync
+		case limatype.DiskImageSynchronizationModeNone:
+			return vz.DiskImageSynchronizationModeNone
+		}
+	}
+	return vz.DiskImageSynchronizationModeFsync
+}
+
 func attachDisks(ctx context.Context, inst *limatype.Instance, vmConfig *vz.VirtualMachineConfiguration) error {
+	var vzOpts limatype.VZOpts
+	if err := limayaml.Convert(inst.Config.VMOpts[limatype.VZ], &vzOpts, "vmOpts.vz"); err != nil {
+		logrus.WithError(err).Warnf("Couldn't convert %q", inst.Config.VMOpts[limatype.VZ])
+	}
+	cachingMode := getDiskCachingMode(vzOpts)
+	syncMode := getDiskSyncMode(vzOpts)
+
 	diskPath := filepath.Join(inst.Dir, filenames.Disk)
 	isoPath := filepath.Join(inst.Dir, filenames.ISO)
 	ciDataPath := filepath.Join(inst.Dir, filenames.CIDataISO)
@@ -554,7 +595,7 @@ func attachDisks(ctx context.Context, inst *limatype.Instance, vmConfig *vz.Virt
 		if err := validateDiskFormat(diskPath); err != nil {
 			return err
 		}
-		diskAttachment, err := vz.NewDiskImageStorageDeviceAttachmentWithCacheAndSync(diskPath, false, diskImageCachingMode, vz.DiskImageSynchronizationModeFsync)
+		diskAttachment, err := vz.NewDiskImageStorageDeviceAttachmentWithCacheAndSync(diskPath, false, cachingMode, syncMode)
 		if err != nil {
 			return err
 		}
@@ -599,7 +640,7 @@ func attachDisks(ctx context.Context, inst *limatype.Instance, vmConfig *vz.Virt
 		if err = diskUtil.Convert(ctx, raw.Type, extraDiskPath, extraDiskPath, nil, true); err != nil {
 			return fmt.Errorf("failed to convert extra disk %q to a raw disk: %w", extraDiskPath, err)
 		}
-		extraDiskPathAttachment, err := vz.NewDiskImageStorageDeviceAttachmentWithCacheAndSync(extraDiskPath, false, diskImageCachingMode, vz.DiskImageSynchronizationModeFsync)
+		extraDiskPathAttachment, err := vz.NewDiskImageStorageDeviceAttachmentWithCacheAndSync(extraDiskPath, false, cachingMode, syncMode)
 		if err != nil {
 			return fmt.Errorf("failed to create disk attachment for extra disk %q: %w", extraDiskPath, err)
 		}
@@ -685,6 +726,9 @@ func directorySharingDevicesGeneric(origMounts []limatype.Mount) ([]vz.Directory
 		if err != nil {
 			return nil, err
 		}
+		if mount.Virtiofs.QueueSize != nil {
+			config.SetQueueSize(*mount.Virtiofs.QueueSize)
+		}
 		config.SetDirectoryShare(share)
 		mounts = append(mounts, config)
 	}
@@ -722,6 +766,9 @@ func directorySharingDevicesMacOS(origMounts []limatype.Mount) ([]vz.DirectorySh
 	config, err := vz.NewVirtioFileSystemDeviceConfiguration(tag)
 	if err != nil {
 		return nil, err
+	}
+	if len(origMounts) > 0 && origMounts[0].Virtiofs.QueueSize != nil {
+		config.SetQueueSize(*origMounts[0].Virtiofs.QueueSize)
 	}
 	config.SetDirectoryShare(share)
 	return []vz.DirectorySharingDeviceConfiguration{config}, nil
